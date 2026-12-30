@@ -88,8 +88,8 @@
           rs(x.value), 'invested ' + rs(x.invested))).join('')) +
       tile('shares', 'Shares', d.shares.length,
         num('Amount invested', rs(t.sharesInvested)) +
-        num('Market value ' + asOn(latest(d.shares) || ''), rs(t.shares)) + gain(t.shares, t.sharesInvested),
-        d.shares.map(x => row(x.name, x.price ? `${x.qty} × CMP ${rs2(x.price)} · ${x.asOn}` : 'Price not available',
+        num('Value at close ' + asOn(latest(d.shares) || ''), rs(t.shares)) + gain(t.shares, t.sharesInvested),
+        d.shares.map(x => row(x.name, x.price ? `${x.qty} × close ${rs2(x.price)} · ${x.asOn}` : 'Price not available',
           rs(x.value), 'invested ' + rs(x.invested))).join('')) +
       tile('ppf', 'PPF', d.ppf.length, num('Balance', rs(t.ppf)),
         d.ppf.map(x => row(x.name, asOn(x.asOn), rs(x.value), 'deposited ' + rs(x.invested))).join('')) +

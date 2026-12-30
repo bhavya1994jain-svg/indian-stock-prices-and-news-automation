@@ -9,7 +9,7 @@ const TABS = {
   Bank: ['Bank', 'Account type', 'Last 4 digits', 'Balance', 'As on date'],
   Loans: ['Lender', 'Loan type', 'Last 4 digits', 'Outstanding', 'EMI', 'Interest % p.a.', 'As on date'],
   MutualFunds: ['Scheme name', 'ISIN or AMFI code', 'Folio', 'Units', 'Amount invested'],
-  Shares: ['Company', 'Price code (NSE:HAL)', 'Quantity', 'Average buy price', 'Manual price (only if no auto price)', 'Auto price', 'Price time'],
+  Shares: ['Company', 'Price code (NSE:HAL)', 'Quantity', 'Average buy price', 'Manual price (only if no auto price)', 'Auto price', 'Price time', 'Previous close'],
   PPF: ['Bank / Post office', 'Last 4 digits', 'Amount deposited', 'Balance', 'As on date'],
   NPS: ['Tier', 'PRAN last 4 digits', 'Amount contributed', 'Current value', 'As on date'],
   MedicalInsurance: ['Insurer', 'Policy name', 'Last 4 digits', 'Members covered', 'Sum insured', 'Yearly premium', 'Renewal date'],
@@ -30,19 +30,22 @@ function setup() {
     heads.forEach(function (h, i) {
       if (/digits|Folio|ISIN/.test(h)) sheet.getRange(2, i + 1, ROWS, 1).setNumberFormat('@');
     });
-    if (name === 'Shares') {
-      const formulas = [];
-      for (let r = 2; r <= ROWS + 1; r++) {
-        formulas.push([
-          '=IF(B' + r + '="","",IFERROR(GOOGLEFINANCE(B' + r + ',"price"),""))',
-          '=IF(B' + r + '="","",IFERROR(GOOGLEFINANCE(B' + r + ',"tradetime"),""))'
-        ]);
-      }
-      sheet.getRange(2, 6, ROWS, 2).setFormulas(formulas);
-      sheet.getRange(2, 7, ROWS, 1).setNumberFormat('dd-mmm-yyyy hh:mm');
-    }
   });
+  setPriceFormulas_(ss.getSheetByName('Shares'));
   Logger.log('Setup done. Fill the tabs, then Deploy > New deployment > Web app.');
+}
+
+// Writes only the automatic columns F to H, so it is safe to run again.
+function setPriceFormulas_(sheet) {
+  sheet.getRange(1, 6, 1, 3).setValues([TABS.Shares.slice(5)]).setFontWeight('bold').setBackground('#e8eefc');
+  const formulas = [];
+  for (let r = 2; r <= ROWS + 1; r++) {
+    formulas.push(['price', 'tradetime', 'closeyest'].map(function (field) {
+      return '=IF(B' + r + '="","",IFERROR(GOOGLEFINANCE(B' + r + ',"' + field + '"),""))';
+    }));
+  }
+  sheet.getRange(2, 6, ROWS, 3).setFormulas(formulas);
+  sheet.getRange(2, 7, ROWS, 1).setNumberFormat('dd-mmm-yyyy hh:mm');
 }
 
 function doGet() {
@@ -74,13 +77,13 @@ function getData() {
   });
   const shares = read_('Shares', function (r) {
     const name = String(r[0] || r[1]), qty = num_(r[2]), cost = qty * num_(r[3]);
-    const manual = num_(r[4]), auto = num_(r[5]);
+    const manual = num_(r[4]), close = closing_(r[5], r[6], r[7]), auto = close.price;
     const price = auto || manual;
     if (!price) warnings.push('No price for ' + name + '. It is counted at cost.');
     return {
       name: name, qty: qty, invested: cost, price: price || null,
       value: price ? qty * price : cost,
-      asOn: auto ? date_(r[6]) : (manual ? 'manual price' : '')
+      asOn: auto ? close.asOn : (manual ? 'manual price' : '')
     };
   }, 2);
   const funds = read_('MutualFunds', function (r) {
@@ -170,6 +173,15 @@ function parseNavs_(text, codes) {
 }
 
 // ---------- Helpers ----------
+
+// Closing basis: until 4 PM on a trading day, today's moving price is ignored.
+function closing_(price, time, previous) {
+  const now = new Date();
+  const stillOpen = time instanceof Date && date_(time) === date_(now) &&
+    Number(Utilities.formatDate(now, IST, 'HH')) < 16;
+  if (stillOpen) return { price: num_(previous), asOn: 'previous close' };
+  return { price: num_(price), asOn: date_(time) };
+}
 
 // Reads a tab, skipping rows where the first `keys` columns are empty.
 function read_(tab, map, keys) {

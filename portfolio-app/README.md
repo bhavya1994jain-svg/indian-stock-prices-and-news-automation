@@ -31,7 +31,7 @@ Shares, mutual funds, PPF, NPS, bank, loan, medical और life insurance — �
 | LifeInsurance | sum assured, premium, due date | premium भरने पर (अगली date) |
 
 - पहली line (headings) और column का क्रम न बदलें।
-- Shares में **Auto price** और **Price time** columns में formula है, उन्हें न मिटाएँ। पहली 200 lines तक चलता है।
+- Shares में **Auto price**, **Price time** और **Previous close** columns में formula है, उन्हें न मिटाएँ। पहली 200 lines तक चलता है।
 - पूरा account/policy number न लिखें, सिर्फ़ आख़िरी 4 अंक।
 
 ## हिसाब कैसे होता है
@@ -44,7 +44,9 @@ Shares, mutual funds, PPF, NPS, bank, loan, medical और life insurance — �
 
 ## क्या automatic है, क्या नहीं
 
-- **Automatic:** share का भाव (Google Finance, कुछ मिनट देर से) और mutual fund NAV (AMFI)।
+- **Automatic:** share का closing भाव (Google Finance) और mutual fund NAV (AMFI)।
+  शाम 4 बजे तक पिछले दिन का close दिखता है, उसके बाद आज का। NAV AMFI के प्रकाशित करने के बाद बदलता है।
+  Google का भाव exchange के official closing भाव से थोड़ा अलग हो सकता है।
 - **खुद भरना होगा:** bank, loan, PPF, NPS के balance और insurance की details।
 
 Code बदलने के बाद: **Deploy → Manage deployments → ✏ → Version: New version → Deploy**।
