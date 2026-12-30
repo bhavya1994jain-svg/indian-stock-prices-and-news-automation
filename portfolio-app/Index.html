@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, Roboto, Arial, sans-serif; background: #f4f6fa; color: #17202e; }
+  main { max-width: 900px; margin: 0 auto; padding: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h1 { font-size: 20px; margin: 4px 0; }
+  button, .btn { border: 1px solid #c8d0de; background: #fff; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: inherit; text-decoration: none; cursor: pointer; }
+  .muted { color: #5d6a7e; font-size: 12px; }
+  .top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+  .kpi { border-radius: 12px; padding: 14px; color: #fff; }
+  .kpi b { display: block; font-size: 22px; margin-top: 4px; overflow-wrap: anywhere; }
+  .kpi span { font-size: 12px; opacity: .9; }
+  .assets { background: #14663f; } .liab { background: #a12f2f; } .net { background: #23438f; }
+  details { background: #fff; border: 1px solid #e1e6ef; border-radius: 12px; margin-bottom: 10px; }
+  summary { list-style: none; cursor: pointer; padding: 14px; }
+  summary::-webkit-details-marker { display: none; }
+  .title { font-weight: 600; display: flex; justify-content: space-between; }
+  .nums { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 8px; }
+  .nums div b { display: block; font-size: 19px; }
+  .up { color: #14663f; } .down { color: #a12f2f; }
+  .row { border-top: 1px solid #edf0f5; padding: 10px 14px; display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  .row .r { text-align: right; white-space: nowrap; }
+  .warn { background: #fff5d6; border: 1px solid #ead58a; border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; font-size: 13px; }
+  @media (max-width: 560px) { .top { grid-template-columns: 1fr 1fr; } .net { grid-column: 1 / -1; } .kpi b { font-size: 19px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>My Net Worth</h1><div class="muted" id="updated">Loading…</div></div>
+    <div>
+      <button id="refresh" type="button">Refresh</button>
+      <a class="btn" id="edit" hidden>Edit data</a>
+    </div>
+  </header>
+  <div id="app"></div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rs = n => (n < 0 ? '-' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  const rs2 = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 4 });
+
+  const num = (label, value, cls) => `<div><span class="muted">${esc(label)}</span><b class="${cls || ''}">${value}</b></div>`;
+  const gain = (value, cost) => num('Gain / Loss', rs(value - cost), value >= cost ? 'up' : 'down');
+  const row = (name, sub, value, sub2) =>
+    `<div class="row"><div>${esc(name)}<div class="muted">${esc(sub)}</div></div>
+     <div class="r">${value}<div class="muted">${esc(sub2 || '')}</div></div></div>`;
+  const tile = (id, title, count, nums, rows) =>
+    `<details id="${id}"><summary><div class="title"><span>${title}</span><span class="muted">${count} ▾</span></div>
+     <div class="nums">${nums}</div></summary>${rows || '<div class="row muted">Nothing entered yet.</div>'}</details>`;
+  const asOn = d => d ? 'as on ' + d : '';
+  // Latest of the price dates, so the tile can say "as on".
+  const latest = list => list.map(x => x.asOn).filter(d => !isNaN(Date.parse(d)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const due = x => x.days == null ? x.due : x.days < 0 ? x.due + ' (date passed)' : x.days <= 30 ? x.due + ` (in ${x.days} days)` : x.due;
+
+  function show(d) {
+    const t = d.totals;
+    $('updated').textContent = 'Updated ' + d.updated;
+    $('edit').href = d.sheetUrl;
+    $('edit').hidden = false;
+    const alerts = d.warnings.slice();
+    d.medical.concat(d.life).forEach(p => {
+      if (p.days != null && p.days <= 30) alerts.push('Premium: ' + p.name + ' - ' + due(p));
+    });
+
+    $('app').innerHTML = `
+      <div class="top">
+        <div class="kpi assets"><span>Total Investment (current value)</span><b>${rs(t.assets)}</b></div>
+        <div class="kpi liab"><span>Total Liability</span><b>${rs(t.loans)}</b></div>
+        <div class="kpi net"><span>Net Investment</span><b>${rs(t.net)}</b></div>
+      </div>
+      ${alerts.length ? `<div class="warn">${alerts.map(esc).join('<br>')}</div>` : ''}` +
+      tile('bank', 'Bank Accounts', d.bank.length, num('Total balance', rs(t.bank)),
+        d.bank.map(x => row(x.name, asOn(x.asOn), rs(x.value))).join('')) +
+      tile('loans', 'Loan Accounts', d.loans.length, num('Total outstanding', rs(t.loans), 'down'),
+        d.loans.map(x => row(x.name, `EMI ${rs(x.emi)} · ${x.rate}% · ${asOn(x.asOn)}`, rs(x.value))).join('')) +
+      tile('funds', 'Mutual Funds', d.funds.length,
+        num('Amount invested', rs(t.fundsInvested)) +
+        num('Value at NAV ' + asOn(latest(d.funds) || ''), rs(t.funds)) + gain(t.funds, t.fundsInvested),
+        d.funds.map(x => row(x.name, x.nav ? `${x.units} units × NAV ${rs2(x.nav)} · ${asOn(x.asOn)}` : 'NAV not available',
+          rs(x.value), 'invested ' + rs(x.invested))).join('')) +
+      tile('shares', 'Shares', d.shares.length,
+        num('Amount invested', rs(t.sharesInvested)) +
+        num('Market value ' + asOn(latest(d.shares) || ''), rs(t.shares)) + gain(t.shares, t.sharesInvested),
+        d.shares.map(x => row(x.name, x.price ? `${x.qty} × CMP ${rs2(x.price)} · ${x.asOn}` : 'Price not available',
+          rs(x.value), 'invested ' + rs(x.invested))).join('')) +
+      tile('ppf', 'PPF', d.ppf.length, num('Balance', rs(t.ppf)),
+        d.ppf.map(x => row(x.name, asOn(x.asOn), rs(x.value), 'deposited ' + rs(x.invested))).join('')) +
+      tile('nps', 'NPS', d.nps.length, num('Current value', rs(t.nps)),
+        d.nps.map(x => row(x.name, asOn(x.asOn), rs(x.value), 'contributed ' + rs(x.invested))).join('')) +
+      tile('medical', 'Medical Insurance', d.medical.length, num('Total sum insured', rs(t.medical)),
+        d.medical.map(x => row(x.name, `${x.who} · renewal ${due(x)}`, rs(x.cover), 'premium ' + rs(x.premium))).join('')) +
+      tile('life', 'Life Insurance', d.life.length, num('Total sum assured', rs(t.life)),
+        d.life.map(x => row(x.name, `${x.who} · next due ${due(x)}${x.maturity ? ' · matures ' + x.maturity : ''}`,
+          rs(x.cover), 'premium ' + rs(x.premium))).join(''));
+  }
+
+  function load() {
+    $('updated').textContent = 'Loading…';
+    google.script.run
+      .withSuccessHandler(show)
+      .withFailureHandler(e => { $('updated').textContent = 'Error: ' + e.message; })
+      .getData();
+  }
+  $('refresh').onclick = load;
+  load();
+</script>
+</body>
+</html>
